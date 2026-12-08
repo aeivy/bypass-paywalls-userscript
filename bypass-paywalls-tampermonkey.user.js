@@ -2,13 +2,14 @@
 // @name         Bypass Paywalls
 // @description  A way to bypass paywalls for popular news sites
 // @author       LegeBeker (https://github.com/LegeBeker), (Fork from https://github.com/iamadamdev/bypass-paywalls-chrome)
-// @namespace    https://github.com/LegeBeker/bypass-paywalls-tampermonkey/
-// @supportURL   https://github.com/LegeBeker/bypass-paywalls-tampermonkey/issues
-// @updateURL    https://github.com/LegeBeker/bypass-paywalls-tampermonkey/raw/master/bypass-paywalls-tampermonkey.user.js
-// @downloadURL  https://github.com/LegeBeker/bypass-paywalls-tampermonkey/raw/master/bypass-paywalls-tampermonkey.user.js
+// @coauthor     Nerddy22
+// @namespace    https://github.com/novohool/bypass-paywalls-userscript/
+// @supportURL   https://github.com/novohool/bypass-paywalls-userscript/issues
+// @updateURL    https://github.com/novohool/bypass-paywalls-userscript/raw/master/bypass-paywalls-tampermonkey.user.js
+// @downloadURL  https://github.com/novohool/bypass-paywalls-userscript/raw/master/bypass-paywalls-tampermonkey.user.js
 // @icon         data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAQAAABpN6lAAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QA/4ePzL8AAAAJcEhZcwAACxMAAAsTAQCanBgAAAAHdElNRQfkBhAPLAM1PCwiAAABZ0lEQVR42u3aPUoDURiG0bsBU6W2UKLrMQoWrkIY3Yu9INhaBldidBNGrJLXQhS9MYU4guM9TzkzCdyT+flIUookSZIkSVJV/nkAAAAAAABAywC9iw1srgEAAAAAAAAAbF7gd/f3PZn99vsBAAAAAAAAAPoD+PFgMvRBCAAAAAAAAADQG0DzgxAAAAAAAADg+wCTIAAAAAAAAOD/AX4ZAgAAAAAAAP4QwNACAAAAAAAAABiEAAAAAAAAAAAGIQAAmgdYVFu2Ph0+qvYuBr78ej2PJffVpoNPLzis9j4MHKBez7zktt6U8fvh48yrvTeDXv76emYl52uPznmmGWWUw7WzIzkd8Mn/1Xq6kv2s0mrLTEopuWoW4PL15NjNU5PLX2Tn7fqYNngZrHL88RZx1hjBKl19lzxq6EJ4zslXD4rtXGTZwGd/nd3NT8u9dJnlbm1A/g+3vLvM0mVSJEmSJEmSJElSo70AqgAJADOYlfQAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjAtMDYtMTZUMTU6NDM6NTcrMDA6MDAT/mVIAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDIwLTA2LTE2VDE1OjQzOjU3KzAwOjAwYqPd9AAAAABJRU5ErkJggg==
 // @run-at       document-end
-// @version      0.1.1
+// @version      2.1.0
 // @match        *://*.adweek.com/*
 // @match        *://*.ad.nl/*
 // @match        *://*.americanbanker.com/*
@@ -101,6 +102,7 @@
 // @match        *://*.nymag.com/*
 // @match        *://*.nzherald.co.nz/*
 // @match        *://*.ocregister.com/*
+// @match        *://*.olhardigital.com.br/*
 // @match        *://*.orlandosentinel.com/*
 // @match        *://*.pzc.nl/*
 // @match        *://*.paloaltoonline.com/*
@@ -182,6 +184,37 @@
 
 (function () {
     'use strict';
+   function removeDOMElement(...elements) {
+        for (const element of elements) {
+            if (element) { element.remove(); }
+        }
+    }
+
+    function removeClassesByPrefix(el, prefix) {
+        for (const clazz of el.classList) {
+            if (clazz.startsWith(prefix)) {
+                el.classList.remove(clazz);
+            }
+        }
+    }
+    // Prevent element from being added the first time to the DOM
+    function blockElement(selector, blockAlways = false) {
+        new window.MutationObserver(function (mutations) {
+            for (const mutation of mutations) {
+                for (const node of mutation.addedNodes) {
+                    if (node instanceof window.HTMLElement) {
+                        if (node.matches(selector)) {
+                            removeDOMElement(node);
+                            if (!blockAlways) {
+                                this.disconnect(); // Stop watching for element being added after one removal
+                            }
+                        }
+                    }
+                }
+            }
+        }).observe(document, { subtree: true, childList: true });
+    }
+
 
     if (!matchDomain(['seekingalpha.com', 'sfchronicle.com', 'cen.acs.org', 'elmundo.es'])) {
         window.localStorage.clear();
@@ -392,7 +425,8 @@
         const paywall = document.getElementsByClassName('paywall')[0];
         removeDOMElement(paywall);
     } else if (matchDomain('bloomberg.com')) {
-        blockElement('#graphics-paywall-overlay', true);
+	    removeDOMElement(document.querySelector('#fortress-preblocked-container-root'));
+	    blockElement('#fortress-preblocked-container-root', true);
     } else if (matchDomain('bloombergquint.com')) {
         const articlesLeftModal = document.getElementsByClassName('paywall-meter-module__story-paywall-container__1UgCE')[0];
         const paywall = document.getElementById('paywallDmp');
@@ -457,6 +491,74 @@
                 document.querySelector('.css-mcm29f').setAttribute('style', 'position:relative');
             }
         };
+    } else if (matchDomain('olhardigital.com.br')) {
+        // O Olhar Digital usa FuckAdBlock (classes .fc-*). Ele:
+        //   1. injeta <div class="fc-ab-dialog fc-dialog"> na página;
+        //   2. trava o scroll com body.style.overflow = 'hidden'.
+        // O blockElement do userscript não é suficiente porque só olha o nó
+        // adicionado diretamente — se o diálogo vier dentro de um wrapper, escapa.
+        // Solução: observer recursivo + interval de fallback.
+
+        const DIALOG_SELECTOR =
+              '.fc-ab-dialog, .fc-dialog, .fc-overlay, .fc-dialog-overlay, [class*="fc-ab-"]';
+
+        const purgeAdblockDialog = () => {
+            // 1) Remove o diálogo (e qualquer descendente dele)
+            document.querySelectorAll(DIALOG_SELECTOR).forEach(el => el.remove());
+
+            // 2) Destrava o scroll: remove o inline style que o FuckAdBlock reaplica
+            if (document.body) {
+                document.body.style.removeProperty('overflow');
+                document.body.style.removeProperty('overflow-y');
+                ['fc-locked', 'fc-scroll-locked', 'modal-open', 'no-scroll', 'overflow-hidden']
+                    .forEach(c => document.body.classList.remove(c));
+            }
+            if (document.documentElement) {
+                document.documentElement.style.removeProperty('overflow');
+                document.documentElement.style.removeProperty('overflow-y');
+            }
+        };
+
+        // Roda imediatamente (pega o que já está no DOM)
+        purgeAdblockDialog();
+
+        // Observer recursivo: verifica o nó adicionado E seus descendentes.
+        // Não usa node.matches() puro — usa querySelectorAll() no nó.
+        new MutationObserver((mutations) => {
+            let dirty = false;
+            for (const m of mutations) {
+                for (const n of m.addedNodes) {
+                    if (n.nodeType !== 1) continue; // só elementos
+                    if (n.matches && n.matches(DIALOG_SELECTOR)) {
+                        n.remove();
+                        dirty = true;
+                    } else if (n.querySelectorAll && n.querySelector(DIALOG_SELECTOR)) {
+                        n.querySelectorAll(DIALOG_SELECTOR).forEach(el => el.remove());
+                        dirty = true;
+                    }
+                }
+            }
+            if (dirty) purgeAdblockDialog();
+        }).observe(document.documentElement, { subtree: true, childList: true });
+
+        // Fallback: alguns scripts injetam via innerHTML ou setTimeout longo,
+        // fora do alcance do observer. Um interval de 500ms cobre isso com
+        // custo desprezível (querySelectorAll em uma página é O(n) e n é pequeno).
+        setInterval(purgeAdblockDialog, 500);
+
+        // Rede de segurança: se por algum motivo o inline style voltar antes
+        // do intervalo, o CSS !important abaixo garante o scroll funcional.
+        const unlockStyle = document.createElement('style');
+        unlockStyle.textContent = `
+        html, body {
+            overflow: auto !important;
+            overflow-y: auto !important;
+            height: auto !important;
+            max-height: none !important;
+            position: static !important;
+        }
+    `;
+        (document.head || document.documentElement).appendChild(unlockStyle);
     } else if (matchDomain('technologyreview.com')) {
         window.setTimeout(function () {
             const bodyObscured = document.querySelector('body[class*="body__obscureContent"]');
@@ -914,37 +1016,8 @@
         });
     }
 
-    function removeDOMElement(...elements) {
-        for (const element of elements) {
-            if (element) { element.remove(); }
-        }
-    }
 
-    function removeClassesByPrefix(el, prefix) {
-        for (const clazz of el.classList) {
-            if (clazz.startsWith(prefix)) {
-                el.classList.remove(clazz);
-            }
-        }
-    }
 
-    // Prevent element from being added the first time to the DOM
-    function blockElement(selector, blockAlways = false) {
-        new window.MutationObserver(function (mutations) {
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (node instanceof window.HTMLElement) {
-                        if (node.matches(selector)) {
-                            removeDOMElement(node);
-                            if (!blockAlways) {
-                                this.disconnect(); // Stop watching for element being added after one removal
-                            }
-                        }
-                    }
-                }
-            }
-        }).observe(document, { subtree: true, childList: true });
-    }
 
     function ampUnhideSubscriptionsSection(ampAdsSel = 'amp-ad, .ad') {
         const preview = document.querySelector('[subscriptions-section="content-not-granted"]');
@@ -995,6 +1068,7 @@
         'nrc.nl',
         'nymag.com',
         'ocregister.com',
+        'olhardigital.com.br',
         'parool.nl',
         'pzc.nl',
         'qz.com',
@@ -1064,6 +1138,7 @@
         'nrc.nl',
         'nymag.com',
         'ocregister.com',
+        'olhardigital.com',
         'pzc.nl',
         'qz.com',
         'scientificamerican.com',

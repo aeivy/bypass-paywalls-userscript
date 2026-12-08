@@ -8,7 +8,7 @@
 
 This is a fork from the [bypass paywalls extention for chrome and firefox](https://github.com/iamadamdev/bypass-paywalls-chrome), to use with tampermonkey. The script included can be used in tampermonkey to have almost the same functionality.
 
-You can add it quick to tampermonkey via this link: [Add to Tampermonkey](https://github.com/LegeBeker/bypass-paywalls-tampermonkey/raw/master/bypass-paywalls-tampermonkey.user.js)
+You can add it quick to tampermonkey via this link: [Add to Tampermonkey](https://github.com/novohool/bypass-paywalls-userscript/raw/master/bypass-paywalls-tampermonkey.user.js)
 
 ### Bypass the following sites' paywalls with this extension:
 
@@ -105,6 +105,7 @@ You can add it quick to tampermonkey via this link: [Add to Tampermonkey](https:
 [New Zealand Herald](https://www.nzherald.co.nz)\
 [Orange County Register](https://www.ocregister.com)\
 [Orlando Sentinel](https://www.orlandosentinel.com)\
+[OlharDigital](https://olhardigital.com.br/)\
 [PZC](https://www.pzc.nl)\
 [Palo Alto Online](https://www.paloaltoonline.com)\
 [Parool](https://www.parool.nl)\
